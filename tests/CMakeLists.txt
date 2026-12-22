@@ -120,6 +120,12 @@ add_subdirectory(fff_print)
 add_subdirectory(sla_print)
 add_subdirectory(filament_group)
 
+# Native WinUI 3/XAML Islands checks are kept separate from the Catch2 suites because
+# they need a real Windows message loop and the Windows App SDK runtime.
+if (WIN32 AND ORCA_USE_WINUI3 AND WINAPPSDK_FOUND)
+    add_subdirectory(winui3)
+endif ()
+
 # End-to-end checks of the orca-slicer binary. Linux only: they read result.json, which the CLI
 # writes on Linux only. src/ is added before tests/, so the target is known here.
 if (UNIX AND NOT APPLE AND TARGET OrcaSlicer)

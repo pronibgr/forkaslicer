@@ -11,7 +11,7 @@
 #undef GetCurrentTime
 #endif
 
-#include <Microsoft.UI.Interop.h>
+#include <winrt/Microsoft.UI.Interop.h>
 
 #include <winrt/base.h>
 #include <winrt/Windows.Graphics.h>

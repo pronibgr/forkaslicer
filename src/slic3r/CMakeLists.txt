@@ -1046,10 +1046,15 @@ if (WIN32)
             list(APPEND SLIC3R_GUI_SOURCES
                     GUI/WinUI3/WinUI3Runtime.hpp
                     GUI/WinUI3/WinUI3Runtime.cpp
+                    GUI/WinUI3/WinUI3ValueAdapter.hpp
                     GUI/WinUI3/WinUI3Host.hpp
                     GUI/WinUI3/WinUI3Host.cpp
                     GUI/WinUI3/WinUI3Controls.hpp
                     GUI/WinUI3/WinUI3Controls.cpp
+                    GUI/WinUI3/WinUI3OptionsPanel.hpp
+                    GUI/WinUI3/WinUI3OptionsPanel.cpp
+                    GUI/WinUI3/WinUI3Sidebar.hpp
+                    GUI/WinUI3/WinUI3Sidebar.cpp
                     GUI/WinUI3/WinUI3TopBar.hpp
                     GUI/WinUI3/WinUI3TopBar.cpp
                     GUI/WinUI3/WinUI3TabBar.hpp

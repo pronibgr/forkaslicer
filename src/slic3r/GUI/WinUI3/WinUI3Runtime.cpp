@@ -19,9 +19,13 @@
 #include <winrt/Microsoft.UI.h>
 #include <winrt/Microsoft.UI.Dispatching.h>
 #include <winrt/Microsoft.UI.Xaml.h>
+#include <winrt/Microsoft.UI.Xaml.Controls.h>
 #include <winrt/Microsoft.UI.Xaml.Hosting.h>
+#include <winrt/Microsoft.UI.Xaml.Markup.h>
 #include <winrt/Microsoft.UI.Xaml.Media.h>
+#include <winrt/Microsoft.UI.Xaml.XamlTypeInfo.h>
 
+#include <iostream>
 #include <map>
 #include <mutex>
 
@@ -29,11 +33,41 @@ namespace Slic3r::GUI::WinUI3 {
 
 namespace {
 
+/// Minimal WinUI 3 Application host required for unpackaged XAML Islands so that
+/// XamlControlsResources (Fluent Design control templates, Acrylic/Mica brushes, etc.)
+/// resolve globally across all DesktopWindowXamlSource islands.
+struct OrcaXamlApp : winrt::Microsoft::UI::Xaml::ApplicationT<OrcaXamlApp, winrt::Microsoft::UI::Xaml::Markup::IXamlMetadataProvider> {
+    winrt::Microsoft::UI::Xaml::XamlTypeInfo::XamlControlsXamlMetaDataProvider m_provider;
+
+    OrcaXamlApp() {
+        UnhandledException([](auto const&, winrt::Microsoft::UI::Xaml::UnhandledExceptionEventArgs const& args) {
+            std::wcerr << L"[WinUI3 UnhandledException] hr=0x" << std::hex
+                       << static_cast<uint32_t>(args.Exception())
+                       << L" msg=" << args.Message().c_str() << L"\n";
+            args.Handled(true);
+        });
+        Resources().MergedDictionaries().Append(winrt::Microsoft::UI::Xaml::Controls::XamlControlsResources());
+    }
+
+    winrt::Microsoft::UI::Xaml::Markup::IXamlType GetXamlType(winrt::Windows::UI::Xaml::Interop::TypeName const& type) {
+        return m_provider.GetXamlType(type);
+    }
+
+    winrt::Microsoft::UI::Xaml::Markup::IXamlType GetXamlType(winrt::hstring const& fullName) {
+        return m_provider.GetXamlType(fullName);
+    }
+
+    winrt::com_array<winrt::Microsoft::UI::Xaml::Markup::XmlnsDefinition> GetXmlnsDefinitions() {
+        return m_provider.GetXmlnsDefinitions();
+    }
+};
+
 struct RuntimeState {
     bool initialized{false};
     bool bootstrap_ok{false};
     bool dark_mode{false};
     winrt::Microsoft::UI::Dispatching::DispatcherQueueController dq_controller{nullptr};
+    winrt::Microsoft::UI::Xaml::Application app{nullptr};
     winrt::Microsoft::UI::Xaml::Hosting::WindowsXamlManager xaml_manager{nullptr};
     uint64_t next_token{1};
     std::map<uint64_t, std::function<void(bool)>> theme_listeners;
@@ -88,11 +122,28 @@ bool Runtime::initialize() {
             s.dq_controller = winrt::Microsoft::UI::Dispatching::DispatcherQueueController::CreateOnCurrentThread();
         }
 
-        // 4. Initialize XAML framework on the current thread.
+        // 4. Initialize XAML framework on the current thread first so Application has thread affinity.
         s.xaml_manager = winrt::Microsoft::UI::Xaml::Hosting::WindowsXamlManager::InitializeForCurrentThread();
         if (!s.xaml_manager) {
             shutdown();
             return false;
+        }
+
+        // 5. Merge XamlControlsResources so every Fluent control template (Expander, NumberBox,
+        //    InfoBar, etc.) and Acrylic/Mica brush resolves across all XAML Islands.
+        if (!s.app) {
+            try {
+                if (auto current = winrt::Microsoft::UI::Xaml::Application::Current()) {
+                    current.Resources().MergedDictionaries().Append(
+                        winrt::Microsoft::UI::Xaml::Controls::XamlControlsResources());
+                    s.app = current;
+                } else {
+                    s.app = winrt::make<OrcaXamlApp>();
+                }
+            } catch (const winrt::hresult_error& e) {
+                std::wcerr << L"[WinUI3] XamlControlsResources init note: hr=0x" << std::hex
+                           << static_cast<uint32_t>(e.code()) << L" " << e.message().c_str() << L"\n";
+            }
         }
 
         s.initialized = true;
@@ -107,6 +158,9 @@ bool Runtime::initialize() {
 void Runtime::shutdown() {
     auto& s = state();
     s.theme_listeners.clear();
+
+    // Note: do not call s.app.Exit() inside an unpackaged host shutdown; simply release the reference.
+    s.app = nullptr;
 
     try {
         if (s.xaml_manager) {
