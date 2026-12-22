@@ -17,6 +17,9 @@ class wxMenuItem;
 class wxMouseCaptureLostEvent;
 class wxMouseEvent;
 class wxWindow;
+#ifdef ORCA_HAS_WINUI3
+namespace Slic3r::GUI::WinUI3 { class TopBar; }
+#endif
 
 class CenteredTitle : public wxControl
 {
@@ -117,4 +120,7 @@ private:
     bool m_skip_popup_file_menu;
     bool m_skip_popup_dropdown_menu;
     bool m_skip_popup_calib_menu;
+#ifdef ORCA_HAS_WINUI3
+    Slic3r::GUI::WinUI3::TopBar* m_winui3_topbar { nullptr };
+#endif
 };

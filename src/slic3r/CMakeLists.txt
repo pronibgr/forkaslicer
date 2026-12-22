@@ -1038,6 +1038,27 @@ if (WIN32)
             GUI/dark_mode.cpp
             GUI/Mcp/ScreenCapture_win.cpp
         )
+
+    option(ORCA_USE_WINUI3 "Enable native WinUI 3 (Windows App SDK) UI surfaces via XAML Islands" ON)
+    if (ORCA_USE_WINUI3)
+        find_package(WindowsAppSDK QUIET)
+        if (WINAPPSDK_FOUND)
+            list(APPEND SLIC3R_GUI_SOURCES
+                    GUI/WinUI3/WinUI3Runtime.hpp
+                    GUI/WinUI3/WinUI3Runtime.cpp
+                    GUI/WinUI3/WinUI3Host.hpp
+                    GUI/WinUI3/WinUI3Host.cpp
+                    GUI/WinUI3/WinUI3Controls.hpp
+                    GUI/WinUI3/WinUI3Controls.cpp
+                    GUI/WinUI3/WinUI3TopBar.hpp
+                    GUI/WinUI3/WinUI3TopBar.cpp
+                    GUI/WinUI3/WinUI3TabBar.hpp
+                    GUI/WinUI3/WinUI3TabBar.cpp
+                )
+        else ()
+            message(STATUS "ORCA_USE_WINUI3 is ON but Windows App SDK was not found; building with wxWidgets UI fallback.")
+        endif ()
+    endif ()
 endif ()
 
 if (APPLE)
@@ -1113,6 +1134,38 @@ if (WIN32)
     target_include_directories(libslic3r_gui SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../deps/WebView2/include)
     # d3d11, dwmapi and runtimeobject: MCP window captures through Windows Graphics Capture.
     target_link_libraries(libslic3r_gui Advapi32 d3d11 dwmapi runtimeobject)
+
+    if (ORCA_USE_WINUI3 AND WINAPPSDK_FOUND)
+        set(_winrt_gen_dir "${CMAKE_CURRENT_BINARY_DIR}/winrt_generated")
+        set(_winrt_stamp "${_winrt_gen_dir}/winrt_projection.stamp")
+        set(_winrt_in_args -in sdk)
+        foreach(_winmd ${WINAPPSDK_WINMD_FILES})
+            list(APPEND _winrt_in_args -in "${_winmd}")
+        endforeach()
+        add_custom_command(
+            OUTPUT "${_winrt_stamp}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${_winrt_gen_dir}"
+            COMMAND "${CPPWINRT_EXE}" ${_winrt_in_args} -out "${_winrt_gen_dir}"
+            COMMAND "${CMAKE_COMMAND}" -E touch "${_winrt_stamp}"
+            DEPENDS ${WINAPPSDK_WINMD_FILES}
+            COMMENT "Generating C++WinRT projections for WinUI 3 (Windows App SDK)"
+            VERBATIM
+        )
+        add_custom_target(orca_winui3_winrt_projection DEPENDS "${_winrt_stamp}")
+        add_dependencies(libslic3r_gui orca_winui3_winrt_projection)
+
+        target_compile_definitions(libslic3r_gui PUBLIC ORCA_HAS_WINUI3=1)
+        target_include_directories(libslic3r_gui SYSTEM PUBLIC "${_winrt_gen_dir}" ${WINAPPSDK_INCLUDE_DIRS})
+        target_link_libraries(libslic3r_gui "${WINAPPSDK_BOOTSTRAP_LIB}" WindowsApp.lib)
+        if (EXISTS "${WINAPPSDK_BOOTSTRAP_DLL}")
+            add_custom_command(TARGET libslic3r_gui POST_BUILD
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${WINAPPSDK_BOOTSTRAP_DLL}"
+                    "${CMAKE_BINARY_DIR}/src/$<CONFIG>/Microsoft.WindowsAppRuntime.Bootstrap.dll"
+                COMMENT "Copying Microsoft.WindowsAppRuntime.Bootstrap.dll"
+            )
+        endif ()
+    endif ()
 endif()
 
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${SLIC3R_GUI_SOURCES})

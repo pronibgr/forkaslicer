@@ -30,6 +30,10 @@
 #endif
 #include "WebViewDialog.hpp"
 #include "PartPlate.hpp"
+#ifdef ORCA_HAS_WINUI3
+#include "WinUI3/WinUI3Runtime.hpp"
+#include "WinUI3/WinUI3TopBar.hpp"
+#endif
 
 #include <boost/log/trivial.hpp>
 #include "libslic3r/AppConfig.hpp"
@@ -400,6 +404,32 @@ void BBLTopbar::Init(wxFrame* parent)
     this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnRedo, this, wxID_REDO);
     this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnUndo, this, wxID_UNDO);
     //this->Bind(wxEVT_AUITOOLBAR_TOOL_DROPDOWN, &BBLTopbar::OnModelStoreClicked, this, ID_MODEL_STORE);
+
+#ifdef ORCA_HAS_WINUI3
+    if (Slic3r::GUI::WinUI3::Runtime::is_available()) {
+        Slic3r::GUI::WinUI3::TopBar::Callbacks cb;
+        cb.on_open_project    = [this]() { wxAuiToolBarEvent e; OnOpenProject(e); };
+        cb.on_save_project    = [this]() { wxAuiToolBarEvent e; OnSaveProject(e); };
+        cb.on_undo            = [this]() { wxAuiToolBarEvent e; OnUndo(e); };
+        cb.on_redo            = [this]() { wxAuiToolBarEvent e; OnRedo(e); };
+        cb.on_minimize        = [this]() { wxAuiToolBarEvent e; OnIconize(e); };
+        cb.on_toggle_maximize = [this]() { wxAuiToolBarEvent e; OnFullScreen(e); };
+        cb.on_close           = [this]() { wxAuiToolBarEvent e; OnCloseFrame(e); };
+        cb.get_file_menu      = [this]() { return m_file_menu; };
+        cb.get_top_menu       = [this]() { return &m_top_menu; };
+        cb.get_calib_menu     = [this]() { return &m_calib_menu; };
+
+        m_winui3_topbar = new Slic3r::GUI::WinUI3::TopBar(this, m_frame, std::move(cb));
+        if (m_winui3_topbar->is_island_ready()) {
+            m_winui3_topbar->SetSize(client_w, m_toolbar_h);
+            m_winui3_topbar->set_title(m_titleText);
+            m_winui3_topbar->Raise();
+        } else {
+            m_winui3_topbar->Destroy();
+            m_winui3_topbar = nullptr;
+        }
+    }
+#endif
 }
 
 BBLTopbar::~BBLTopbar()
@@ -448,6 +478,9 @@ void BBLTopbar::EnableUndoRedoItems()
     this->EnableTool(m_undo_item->GetId(), true);
     this->EnableTool(m_redo_item->GetId(), true);
     this->EnableTool(m_calib_item->GetId(), true);
+#ifdef ORCA_HAS_WINUI3
+    if (m_winui3_topbar) m_winui3_topbar->set_undo_redo_enabled(true, true);
+#endif
     Refresh();
 }
 
@@ -455,6 +488,9 @@ void BBLTopbar::EnableUndoRedo(bool undo, bool redo)
 {
     this->EnableTool(m_undo_item->GetId(), undo);
     this->EnableTool(m_redo_item->GetId(), redo);
+#ifdef ORCA_HAS_WINUI3
+    if (m_winui3_topbar) m_winui3_topbar->set_undo_redo_enabled(undo, redo);
+#endif
     Refresh();
 }
 
@@ -463,6 +499,9 @@ void BBLTopbar::DisableUndoRedoItems()
     this->EnableTool(m_undo_item->GetId(), false);
     this->EnableTool(m_redo_item->GetId(), false);
     this->EnableTool(m_calib_item->GetId(), false);
+#ifdef ORCA_HAS_WINUI3
+    if (m_winui3_topbar) m_winui3_topbar->set_undo_redo_enabled(false, false);
+#endif
     Refresh();
 }
 
@@ -477,6 +516,9 @@ void BBLTopbar::ShowCalibrationButton(bool show)
     m_sizer->Layout();
     if (!show)
         m_calib_item->GetSizerItem()->SetDimension({-1000, 0}, {0, 0});
+#ifdef ORCA_HAS_WINUI3
+    if (m_winui3_topbar) m_winui3_topbar->set_calibration_visible(show);
+#endif
     Refresh();
 }
 
@@ -515,21 +557,37 @@ void BBLTopbar::SetTitle(wxString title)
     m_titleText = title;
     if (m_title_ctrl)
         m_title_ctrl->SetTitle(title);
+#ifdef ORCA_HAS_WINUI3
+    if (m_winui3_topbar)
+        m_winui3_topbar->set_title(title);
+#endif
 }
 
 void BBLTopbar::SetMaximizedSize()
 {
     maximize_btn->SetBitmap(maximize_bitmap);
+#ifdef ORCA_HAS_WINUI3
+    if (m_winui3_topbar)
+        m_winui3_topbar->set_maximized_state(false);
+#endif
 }
 
 void BBLTopbar::SetWindowSize()
 {
     maximize_btn->SetBitmap(window_bitmap);
+#ifdef ORCA_HAS_WINUI3
+    if (m_winui3_topbar)
+        m_winui3_topbar->set_maximized_state(true);
+#endif
 }
 
 void BBLTopbar::UpdateToolbarWidth(int width)
 {
     this->SetSize(width, m_toolbar_h);
+#ifdef ORCA_HAS_WINUI3
+    if (m_winui3_topbar)
+        m_winui3_topbar->SetSize(width, m_toolbar_h);
+#endif
 }
 
 void BBLTopbar::Rescale() {
@@ -788,6 +846,11 @@ void BBLTopbar::OnMenuClose(wxMenuEvent& event)
 
 void BBLTopbar::sys_color_changed()
 {
+#ifdef ORCA_HAS_WINUI3
+    if (m_winui3_topbar) {
+        m_winui3_topbar->apply_theme(Slic3r::GUI::wxGetApp().app_config->get_bool("dark_color_mode"));
+    }
+#endif
     wxSysColourChangedEvent evt;
     evt.SetEventObject(this);
     ProcessWindowEvent(evt);

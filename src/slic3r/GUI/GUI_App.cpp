@@ -11,6 +11,9 @@
 #include "MacUpdater.hpp"
 #endif
 #include "BBLTopbar.hpp"
+#ifdef ORCA_HAS_WINUI3
+#include "WinUI3/WinUI3Runtime.hpp"
+#endif
 #include "Shortcuts.hpp"
 #include "DeviceCore/DevConfigUtil.h"
 #include "BindDialog.hpp"
@@ -2982,6 +2985,9 @@ int GUI_App::OnExit()
         BOOST_LOG_TRIVIAL(error) << "Failed to clean up encrypt bbl network log file";
     }
 
+#ifdef ORCA_HAS_WINUI3
+    WinUI3::Runtime::shutdown();
+#endif
     return wxApp::OnExit();
 }
 
@@ -3257,6 +3263,9 @@ bool GUI_App::on_init_inner()
 
     // Set initialization of image handlers before any UI actions - See GH issue #7469
     wxInitAllImageHandlers();
+#ifdef ORCA_HAS_WINUI3
+    WinUI3::Runtime::initialize();
+#endif
 #ifdef NDEBUG
     wxImage::SetDefaultLoadFlags(0); // ignore waring in release build
 #endif

@@ -25,6 +25,9 @@ class wxStaticText;
 
 
 class TabButton;
+#ifdef ORCA_HAS_WINUI3
+namespace Slic3r::GUI::WinUI3 { class TabBar; }
+#endif
 
 // custom message the ButtonsListCtrl sends to its parent (Notebook) to notify a selection change:
 wxDECLARE_EVENT(wxCUSTOMEVT_TABBOOK_SEL_CHANGED, wxCommandEvent);
@@ -59,6 +62,9 @@ private:
     int                             m_btn_margin;
     int                             m_line_margin;
     wxStaticText*                   m_footer_text {nullptr};
+#ifdef ORCA_HAS_WINUI3
+    Slic3r::GUI::WinUI3::TabBar*    m_winui3_tabbar {nullptr};
+#endif
 };
 
 class Tabbook: public wxBookCtrlBase

@@ -5,6 +5,10 @@
 #include "GUI_App.hpp"
 #include "wxExtensions.hpp"
 #include "TabButton.hpp"
+#ifdef ORCA_HAS_WINUI3
+#include "WinUI3/WinUI3Runtime.hpp"
+#include "WinUI3/WinUI3TabBar.hpp"
+#endif
 
 //BBS set font size
 #include "Widgets/Label.hpp"
@@ -62,6 +66,24 @@ TabButtonsListCtrl::TabButtonsListCtrl(wxWindow *parent, wxBoxSizer *side_tools)
 
     m_buttons_sizer = new wxFlexGridSizer(1, m_btn_margin, m_btn_margin);
     m_sizer->Add(m_buttons_sizer, 0, wxLEFT | wxTOP, m_btn_margin);
+#ifdef ORCA_HAS_WINUI3
+    if (Slic3r::GUI::WinUI3::Runtime::is_available()) {
+        m_winui3_tabbar = new Slic3r::GUI::WinUI3::TabBar(this, [this](int sel) {
+            if (sel >= 0 && sel < static_cast<int>(m_pageButtons.size())) {
+                SetSelection(sel);
+                wxCommandEvent evt(wxCUSTOMEVT_TABBOOK_SEL_CHANGED);
+                evt.SetId(sel);
+                wxPostEvent(this->GetParent(), evt);
+            }
+        });
+        if (m_winui3_tabbar->is_island_ready()) {
+            m_sizer->Add(m_winui3_tabbar, 1, wxEXPAND, 0);
+        } else {
+            m_winui3_tabbar->Destroy();
+            m_winui3_tabbar = nullptr;
+        }
+    }
+#endif
     m_sizer->AddStretchSpacer(1);
 }
 
@@ -119,6 +141,10 @@ void TabButtonsListCtrl::SetSelection(int sel)
     m_selection = sel;
     m_pageButtons[m_selection]->SetBackgroundColor(TAB_BUTTON_SEL);
     m_pageButtons[m_selection]->SetFont(TAB_BUTTON_FONT_SEL);
+#ifdef ORCA_HAS_WINUI3
+    if (m_winui3_tabbar)
+        m_winui3_tabbar->set_selection(sel);
+#endif
     Refresh();
 }
 
@@ -130,6 +156,10 @@ void TabButtonsListCtrl::showNewTag(int sel, bool tag)
     }
 
     m_pageButtons[sel]->ShowNewTag(tag);
+#ifdef ORCA_HAS_WINUI3
+    if (m_winui3_tabbar)
+        m_winui3_tabbar->show_new_tag(static_cast<size_t>(sel), tag);
+#endif
     Refresh();
 }
 
@@ -156,6 +186,12 @@ bool TabButtonsListCtrl::InsertPage(size_t n, const wxString &text, bool bSelect
     m_pageButtons.insert(m_pageButtons.begin() + n, btn);
     m_buttons_sizer->Insert(n, new wxSizerItem(btn));
     m_buttons_sizer->SetRows(m_pageButtons.size() + 1);
+#ifdef ORCA_HAS_WINUI3
+    if (m_winui3_tabbar) {
+        btn->Hide();
+        m_winui3_tabbar->insert_page(n, text, bSelect);
+    }
+#endif
     m_sizer->Layout();
     return true;
 }
@@ -167,6 +203,10 @@ void TabButtonsListCtrl::RemovePage(size_t n)
     m_pageButtons.erase(m_pageButtons.begin() + n);
     m_buttons_sizer->Remove(n);
     m_buttons_sizer->SetRows(m_pageButtons.size() + 1);
+#ifdef ORCA_HAS_WINUI3
+    if (m_winui3_tabbar)
+        m_winui3_tabbar->remove_page(n);
+#endif
     btn->Reparent(nullptr);
     btn->Destroy();
     m_sizer->Layout();
@@ -189,6 +229,10 @@ void TabButtonsListCtrl::SetPageText(size_t n, const wxString &strText)
 {
     TabButton *btn = m_pageButtons[n];
     btn->SetLabel(strText);
+#ifdef ORCA_HAS_WINUI3
+    if (m_winui3_tabbar)
+        m_winui3_tabbar->set_page_text(n, strText);
+#endif
 }
 
 wxString TabButtonsListCtrl::GetPageText(size_t n) const
@@ -218,6 +262,12 @@ void TabButtonsListCtrl::SetFooterText(const wxString& text)
     } else {
         m_footer_text->SetLabel(text);
     }
+#ifdef ORCA_HAS_WINUI3
+    if (m_winui3_tabbar) {
+        m_footer_text->Hide();
+        m_winui3_tabbar->set_footer_text(text);
+    }
+#endif
     m_sizer->Layout();
 }
 
